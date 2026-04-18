@@ -1,5 +1,11 @@
 from ecom_mcp.registry import load_plugins
-from ecom_mcp.server import list_supported_sites, search_products, suggest_sites
+from ecom_mcp.server import (
+    list_supported_sites,
+    parse_browser_product,
+    parse_browser_search,
+    search_products,
+    suggest_sites,
+)
 
 
 async def test_list_supported_sites_includes_all_six() -> None:
@@ -58,6 +64,7 @@ async def test_suggest_sites_routes_smart_home() -> None:
     r = await suggest_sites(["smart_home"])
     matched = set(r["matched"])
     assert "in.modo.store" in matched
+    assert "dbgtechstore.in" in matched
     assert "amazon.in" in matched
     assert "urbanladder.com" not in matched
     assert "ikea.com/in" not in matched
@@ -75,7 +82,7 @@ async def test_search_products_filters_by_categories() -> None:
     load_plugins()
     result = await search_products("aqara hub", categories=["smart_home"], limit_per_site=3)
     # Only smart_home sites plus generalists are queried.
-    assert set(result.keys()) == {"in.modo.store", "amazon.in", "flipkart.com"}
+    assert set(result.keys()) == {"in.modo.store", "dbgtechstore.in", "amazon.in", "flipkart.com"}
 
 
 async def test_search_products_explicit_sites_overrides_categories() -> None:
@@ -84,3 +91,39 @@ async def test_search_products_explicit_sites_overrides_categories() -> None:
         "test", categories=["smart_home"], sites=["urbanladder.com"], limit_per_site=1
     )
     assert set(result.keys()) == {"urbanladder.com"}
+
+
+async def test_parse_browser_search_emits_cleanup_hint() -> None:
+    load_plugins()
+    raw = [
+        {
+            "asin": "B08Y1PJZZH",
+            "title": "Aqara Smart Hub M2",
+            "brand": "Aqara",
+            "price_whole": "6399",
+            "original_price_text": None,
+            "rating_aria": "4.2 out of 5 stars, rating details",
+            "reviews_aria": "3,232 ratings",
+            "image": "https://example.invalid/img.jpg",
+        }
+    ]
+    result = await parse_browser_search("amazon.in", raw, "aqara")
+    assert result["status"] == "ok"
+    assert "about:blank" in result["cleanup_hint"]
+
+
+async def test_parse_browser_product_emits_cleanup_hint() -> None:
+    load_plugins()
+    raw = {
+        "asin": "B08Y1PJZZH",
+        "title": "Aqara Smart Hub M2",
+        "price_text": "₹6,399",
+        "original_price_text": "₹11,000",
+        "rating_aria": "4.2 out of 5 stars",
+        "reviews_text": "3,232 ratings",
+        "availability": "In stock",
+        "bullets": [],
+    }
+    result = await parse_browser_product("amazon.in", raw, "https://www.amazon.in/dp/B08Y1PJZZH")
+    assert result["status"] == "ok"
+    assert "about:blank" in result["cleanup_hint"]

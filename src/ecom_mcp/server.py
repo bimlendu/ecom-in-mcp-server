@@ -18,6 +18,11 @@ logger = logging.getLogger(__name__)
 
 mcp = FastMCP("ecom-in")
 
+_BROWSER_CLEANUP_HINT = (
+    "Done with this tab. Navigate it to 'about:blank' via "
+    "mcp__claude-in-chrome__navigate so the site page stops rendering."
+)
+
 
 async def _run_adapter_search(
     name: str, adapter: EcomAdapter, query: str, limit: int
@@ -217,14 +222,20 @@ async def parse_browser_search(site: str, raw: list[dict[str, Any]], query: str)
         raw: The list returned by the browser's javascript_tool execution.
         query: The original search query (for cache key / context).
 
-    Returns: {status: "ok", results: [SearchHit, ...]} or {status, message}.
+    Returns: {status: "ok", results: [...], cleanup_hint: "..."} or {status, message}.
+    On success the response includes `cleanup_hint` — after reading the results,
+    navigate the browser tab to 'about:blank' to release the page.
     """
     adapter = get_adapter(site)
     if not adapter:
         return {"status": "error", "message": f"No adapter registered for site: {site}"}
     try:
         hits = adapter.parse_browser_search(raw, query)
-        return {"status": "ok", "results": [h.model_dump() for h in hits]}
+        return {
+            "status": "ok",
+            "results": [h.model_dump() for h in hits],
+            "cleanup_hint": _BROWSER_CLEANUP_HINT,
+        }
     except NotImplementedError:
         return {
             "status": "error",
@@ -249,14 +260,20 @@ async def parse_browser_product(site: str, raw: dict[str, Any], url: str) -> dic
         raw: The dict returned by browser's javascript_tool execution.
         url: The URL that was fetched (stored in the output for reference).
 
-    Returns: {status: "ok", data: ProductDetails} or {status, message}.
+    Returns: {status: "ok", data: ProductDetails, cleanup_hint: "..."} or {status, message}.
+    On success the response includes `cleanup_hint` — after reading the data,
+    navigate the browser tab to 'about:blank' to release the page.
     """
     adapter = get_adapter(site)
     if not adapter:
         return {"status": "error", "message": f"No adapter registered for site: {site}"}
     try:
         details = adapter.parse_browser_product(raw, url)
-        return {"status": "ok", "data": details.model_dump()}
+        return {
+            "status": "ok",
+            "data": details.model_dump(),
+            "cleanup_hint": _BROWSER_CLEANUP_HINT,
+        }
     except NotImplementedError:
         return {
             "status": "error",
