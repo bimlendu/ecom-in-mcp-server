@@ -83,8 +83,7 @@ async def suggest_sites(categories: list[str]) -> dict[str, Any]:
         categories: Product categories, e.g., ["smart_home"] or ["furniture", "home_decor"].
                     Case-insensitive; spaces and dashes are normalized to underscores.
                     Known tags: smart_home, iot, home_automation, furniture, home_decor,
-                    kitchen, lighting, storage, mattress, industrial, tools, electrical,
-                    safety, mro, hardware, electronics, accessories, gadgets.
+                    kitchen, lighting, storage, mattress, electronics, accessories, gadgets.
 
     Returns: {matched: [...], skipped: {site: reason}}
     """

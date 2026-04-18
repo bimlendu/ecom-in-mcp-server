@@ -2,13 +2,12 @@ from ecom_mcp.registry import load_plugins
 from ecom_mcp.server import list_supported_sites, search_products, suggest_sites
 
 
-async def test_list_supported_sites_includes_all_seven() -> None:
+async def test_list_supported_sites_includes_all_six() -> None:
     load_plugins()
     sites = await list_supported_sites()
     assert set(sites.keys()) >= {
         "amazon.in",
         "flipkart.com",
-        "moglix.com",
         "in.modo.store",
         "dbgtechstore.in",
         "ikea.com/in",
@@ -30,8 +29,8 @@ async def test_list_supported_sites_includes_routing_metadata() -> None:
 
 async def test_search_products_returns_needs_browser_for_browser_adapters() -> None:
     load_plugins()
-    # All four browser-path adapters surface a FetchPlan instead of running inline.
-    for site in ("amazon.in", "flipkart.com", "ikea.com/in", "moglix.com"):
+    # Browser-path adapters surface a FetchPlan instead of running inline.
+    for site in ("amazon.in", "flipkart.com", "ikea.com/in"):
         result = await search_products("test", sites=[site], limit_per_site=3)
         assert result[site]["status"] == "needs_browser", site
         assert result[site]["fetch_plan"]["extract_js"], site
@@ -52,7 +51,6 @@ async def test_suggest_sites_routes_furniture_to_furniture_stores() -> None:
     assert "amazon.in" in matched  # generalist
     assert "flipkart.com" in matched  # generalist
     assert "in.modo.store" not in matched
-    assert "moglix.com" not in matched
 
 
 async def test_suggest_sites_routes_smart_home() -> None:

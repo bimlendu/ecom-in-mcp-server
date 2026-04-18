@@ -48,7 +48,6 @@ def test_load_plugins_registers_built_in_adapters() -> None:
     for expected in (
         "amazon.in",
         "flipkart.com",
-        "moglix.com",
         "in.modo.store",
         "dbgtechstore.in",
         "ikea.com/in",
