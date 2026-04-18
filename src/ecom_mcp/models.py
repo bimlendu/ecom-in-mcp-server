@@ -39,6 +39,27 @@ class SearchHit(BaseModel):
     product_id: str | None = None
 
 
+class FetchPlan(BaseModel):
+    """Instructions for an LLM to fetch a page via claude-in-chrome.
+
+    The adapter returns one of these when it can't be fetched via HTTP.
+    The LLM:
+      1. navigates to `url` via mcp__claude-in-chrome__navigate
+      2. runs `extract_js` via mcp__claude-in-chrome__javascript_tool to get
+         structured data (raw HTML doesn't cross the MCP boundary reliably —
+         the tool redacts URL-like strings)
+      3. passes the structured result to parse_browser_search /
+         parse_browser_product for normalization into our schema
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    url: str
+    extract_js: str  # JS expression whose result is passed to parse_browser_*
+    wait_for: str | None = None  # CSS selector to wait for before extracting
+    hint: str | None = None  # human-readable guidance for the LLM
+
+
 class ProductDetails(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

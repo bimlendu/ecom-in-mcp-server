@@ -5,7 +5,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from .base import EcomAdapter
-from .errors import AdapterError
+from .errors import AdapterError, BrowserRequiredError
 from .registry import (
     all_adapters,
     get_adapter,
@@ -27,6 +27,16 @@ async def _run_adapter_search(
     try:
         hits = await adapter.search(query, limit)
         return name, {"status": "ok", "results": [h.model_dump() for h in hits]}
+    except BrowserRequiredError as e:
+        return name, {
+            "status": "needs_browser",
+            "fetch_plan": e.plan.model_dump(),
+            "next_step": (
+                f"navigate(fetch_plan.url) → javascript_tool(fetch_plan.extract_js) → "
+                f"parse_browser_search(site='{name}', raw=<js result>, query='{query}')"
+            ),
+            "results": [],
+        }
     except AdapterError as e:
         return name, {"status": e.status, "message": str(e), "results": []}
     except Exception as e:
@@ -54,6 +64,7 @@ async def list_supported_sites() -> dict[str, Any]:
             "description": a.description,
             "categories": a.categories,
             "is_generalist": a.is_generalist,
+            "needs_browser": a.needs_browser,
         }
         for name, a in all_adapters().items()
     }
@@ -143,6 +154,15 @@ async def get_product_details(url: str) -> dict[str, Any]:
     try:
         details = await adapter.get_details(url)
         return {"status": "ok", "data": details.model_dump()}
+    except BrowserRequiredError as e:
+        return {
+            "status": "needs_browser",
+            "fetch_plan": e.plan.model_dump(),
+            "next_step": (
+                f"navigate(fetch_plan.url) → javascript_tool(fetch_plan.extract_js) → "
+                f"parse_browser_product(site='{adapter.name}', raw=<js result>, url='{url}')"
+            ),
+        }
     except AdapterError as e:
         return {"status": e.status, "message": str(e)}
     except Exception as e:
@@ -163,10 +183,88 @@ async def get_amazon_product(asin: str) -> dict[str, Any]:
     try:
         details = await adapter.get_details(asin)
         return {"status": "ok", "data": details.model_dump()}
+    except BrowserRequiredError as e:
+        return {
+            "status": "needs_browser",
+            "fetch_plan": e.plan.model_dump(),
+            "next_step": (
+                "navigate(fetch_plan.url) → javascript_tool(fetch_plan.extract_js) → "
+                "parse_browser_product(site='amazon.in', raw=<js result>, url=fetch_plan.url)"
+            ),
+        }
     except AdapterError as e:
         return {"status": e.status, "message": str(e)}
     except Exception as e:
         logger.exception("Amazon get_details failed for %s", asin)
+        return {"status": "error", "message": f"{type(e).__name__}: {e}"}
+
+
+@mcp.tool()
+async def parse_browser_search(site: str, raw: list[dict[str, Any]], query: str) -> dict[str, Any]:
+    """Normalize browser-extracted search data into SearchHit objects.
+
+    Workflow when `search_products` returns `status: "needs_browser"`:
+      1. Receive fetch_plan (url, extract_js) from search_products.
+      2. mcp__claude-in-chrome__navigate(url=fetch_plan.url, tabId=...)
+      3. mcp__claude-in-chrome__javascript_tool(text=fetch_plan.extract_js, tabId=...)
+         — this runs in-page and returns a list of structured product dicts.
+      4. Call this tool with that list.
+
+    We use browser-side JS extraction (not raw HTML) because claude-in-chrome
+    redacts URL-like strings from large HTML dumps.
+
+    Args:
+        site: Adapter name (e.g., "amazon.in"). Must match list_supported_sites keys.
+        raw: The list returned by the browser's javascript_tool execution.
+        query: The original search query (for cache key / context).
+
+    Returns: {status: "ok", results: [SearchHit, ...]} or {status, message}.
+    """
+    adapter = get_adapter(site)
+    if not adapter:
+        return {"status": "error", "message": f"No adapter registered for site: {site}"}
+    try:
+        hits = adapter.parse_browser_search(raw, query)
+        return {"status": "ok", "results": [h.model_dump() for h in hits]}
+    except NotImplementedError:
+        return {
+            "status": "error",
+            "message": f"{site} adapter does not implement parse_browser_search",
+        }
+    except Exception as e:
+        logger.exception("parse_browser_search failed for %s", site)
+        return {"status": "error", "message": f"{type(e).__name__}: {e}"}
+
+
+@mcp.tool()
+async def parse_browser_product(site: str, raw: dict[str, Any], url: str) -> dict[str, Any]:
+    """Normalize browser-extracted product-detail data into a ProductDetails object.
+
+    Workflow when `get_product_details` returns `status: "needs_browser"`:
+      1. Navigate via claude-in-chrome to fetch_plan.url.
+      2. Run fetch_plan.extract_js via javascript_tool → returns a product dict.
+      3. Call this tool with that dict.
+
+    Args:
+        site: Adapter name (e.g., "amazon.in").
+        raw: The dict returned by browser's javascript_tool execution.
+        url: The URL that was fetched (stored in the output for reference).
+
+    Returns: {status: "ok", data: ProductDetails} or {status, message}.
+    """
+    adapter = get_adapter(site)
+    if not adapter:
+        return {"status": "error", "message": f"No adapter registered for site: {site}"}
+    try:
+        details = adapter.parse_browser_product(raw, url)
+        return {"status": "ok", "data": details.model_dump()}
+    except NotImplementedError:
+        return {
+            "status": "error",
+            "message": f"{site} adapter does not implement parse_browser_product",
+        }
+    except Exception as e:
+        logger.exception("parse_browser_product failed for %s", site)
         return {"status": "error", "message": f"{type(e).__name__}: {e}"}
 
 

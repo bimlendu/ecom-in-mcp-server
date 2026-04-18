@@ -1,5 +1,6 @@
 from .base import EcomAdapter
-from .models import Delivery, Price, ProductDetails, Rating, SearchHit
+from .errors import AdapterError, BrowserRequiredError
+from .models import Delivery, FetchPlan, Price, ProductDetails, Rating, SearchHit
 from .registry import (
     all_adapters,
     get_adapter,
@@ -10,8 +11,11 @@ from .registry import (
 )
 
 __all__ = [
+    "AdapterError",
+    "BrowserRequiredError",
     "Delivery",
     "EcomAdapter",
+    "FetchPlan",
     "Price",
     "ProductDetails",
     "Rating",

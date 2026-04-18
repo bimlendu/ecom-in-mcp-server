@@ -30,9 +30,18 @@ async def test_list_supported_sites_includes_routing_metadata() -> None:
 
 async def test_search_products_reports_not_implemented_for_stubs() -> None:
     load_plugins()
+    # moglix is still stubbed (requires JS execution — see adapter note)
+    result = await search_products("test", sites=["moglix.com"], limit_per_site=3)
+    assert result["moglix.com"]["status"] == "not_implemented"
+    assert result["moglix.com"]["results"] == []
+
+
+async def test_search_products_returns_needs_browser_for_amazon() -> None:
+    load_plugins()
     result = await search_products("test", sites=["amazon.in"], limit_per_site=3)
-    assert result["amazon.in"]["status"] == "not_implemented"
-    assert result["amazon.in"]["results"] == []
+    assert result["amazon.in"]["status"] == "needs_browser"
+    assert "fetch_plan" in result["amazon.in"]
+    assert result["amazon.in"]["fetch_plan"]["extract_js"]
 
 
 async def test_search_products_invalid_sites_returns_error() -> None:
