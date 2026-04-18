@@ -28,20 +28,13 @@ async def test_list_supported_sites_includes_routing_metadata() -> None:
     assert sites["urbanladder.com"]["description"]
 
 
-async def test_search_products_reports_not_implemented_for_stubs() -> None:
+async def test_search_products_returns_needs_browser_for_browser_adapters() -> None:
     load_plugins()
-    # moglix is still stubbed (requires JS execution — see adapter note)
-    result = await search_products("test", sites=["moglix.com"], limit_per_site=3)
-    assert result["moglix.com"]["status"] == "not_implemented"
-    assert result["moglix.com"]["results"] == []
-
-
-async def test_search_products_returns_needs_browser_for_amazon() -> None:
-    load_plugins()
-    result = await search_products("test", sites=["amazon.in"], limit_per_site=3)
-    assert result["amazon.in"]["status"] == "needs_browser"
-    assert "fetch_plan" in result["amazon.in"]
-    assert result["amazon.in"]["fetch_plan"]["extract_js"]
+    # All four browser-path adapters surface a FetchPlan instead of running inline.
+    for site in ("amazon.in", "flipkart.com", "ikea.com/in", "moglix.com"):
+        result = await search_products("test", sites=[site], limit_per_site=3)
+        assert result[site]["status"] == "needs_browser", site
+        assert result[site]["fetch_plan"]["extract_js"], site
 
 
 async def test_search_products_invalid_sites_returns_error() -> None:
