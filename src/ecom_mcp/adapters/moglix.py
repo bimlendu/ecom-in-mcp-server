@@ -1,6 +1,15 @@
-# TODO: Implement Moglix scraping. B2B marketplace, lighter bot protection.
-# Search: /search/<query-slug>. Product: /<slug>/MP<numeric-id>. Check for a
-# /api/search endpoint in the network tab — often returns clean JSON.
+# Moglix is an Angular SSR app that does NOT pre-render product search results —
+# the ssr-pwa-state <script> blob always comes back with empty `products` and
+# `inputSearchString: "unrefined"`. Product data is fetched client-side after
+# hydration, so pure HTTP scraping yields nothing.
+#
+# Implementation paths when we tackle this:
+#   1. Playwright fallback (execute JS, wait for product cards)
+#   2. Reverse-engineer the XHR endpoint (watch network tab; may require cookies
+#      or specific headers). Fragile.
+#
+# Until then, this adapter stays a stub so that `search_products` truthfully
+# reports `not_implemented` rather than returning misleading empty results.
 
 from ..base import EcomAdapter
 from ..errors import NotImplementedAdapterError
@@ -19,7 +28,7 @@ class MoglixAdapter(EcomAdapter):
     categories = ["industrial", "tools", "electrical", "safety", "mro", "hardware"]
 
     async def search(self, query: str, limit: int = 10) -> list[SearchHit]:
-        raise NotImplementedAdapterError("moglix.com search pending")
+        raise NotImplementedAdapterError("moglix.com requires JS execution (Playwright) — pending")
 
     async def get_details(self, url_or_id: str) -> ProductDetails:
-        raise NotImplementedAdapterError("moglix.com details pending")
+        raise NotImplementedAdapterError("moglix.com requires JS execution (Playwright) — pending")
